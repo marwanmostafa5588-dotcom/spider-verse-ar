@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SPIDER-VERSE AR // MIDAS | MARWAN</title>
   <script src="https://jsdelivr.net" crossorigin="anonymous"></script>
-  <script src="https://jsdelivr.net" crossorigin="anonymous"></script>
   <style>
     body {
       margin: 0;
@@ -31,11 +30,14 @@
       width: 92vw;
       max-width: 640px;
       aspect-ratio: 4/3;
+      background: #111;
       border: 4px solid #e62429;
       box-shadow: 0 0 25px rgba(230, 36, 41, 0.7), -6px -6px 0px #00f0ff;
       border-radius: 12px;
       overflow: hidden;
-      transition: 0.3s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
     .canvas-container.venom-border {
       border-color: #9d00ff;
@@ -46,6 +48,32 @@
       width: 100%;
       height: 100%;
       object-fit: cover;
+      cursor: crosshair;
+    }
+    .start-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(11, 12, 16, 0.85);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      text-align: center;
+      padding: 20px;
+    }
+    .start-btn {
+      background: #00f0ff;
+      color: #000;
+      font-size: 1.1rem;
+      padding: 14px 28px;
+      border: 3px solid #fff;
+      box-shadow: 4px 4px 0px #e62429;
+    }
+    .status-msg {
+      margin-top: 12px;
+      color: #ffde00;
+      font-size: 0.9rem;
     }
     .controls {
       margin-top: 15px;
@@ -86,7 +114,11 @@
   <div class="header-title">SPIDER-VERSE AR // MIDAS | MARWAN</div>
 
   <div class="canvas-container" id="captureArea">
-    <video id="input_video"></video>
+    <div class="start-overlay" id="startOverlay">
+      <button class="start-btn" onclick="initCamera()">📷 اضغط لتشغيل الكاميرا</button>
+      <div class="status-msg" id="statusMsg">سيطلب المتصفح الإذن بالوصول للكاميرا</div>
+    </div>
+    <video id="input_video" playsinline autoplay muted></video>
     <canvas id="output_canvas" width="640" height="480"></canvas>
   </div>
 
@@ -96,15 +128,19 @@
     <button onclick="clearWebs()">🧹 مسح الشباك</button>
     <button onclick="saveSnap()">📸 حفظ اللقطة</button>
   </div>
-  <div class="hint">ارفع إصبعي السبابة والخنصر أمام الكاميرا (حركة سبايدرمان 🤟) لإطلاق الشباك!</div>
-
+  <div class="hint">ارفع السبابة والخنصر 🤟 أمام الكاميرا أو اضغط بالماوس/اللمس لإطلاق الشباك!</div>
   <script>
     const videoElement = document.getElementById('input_video');
     const canvasElement = document.getElementById('output_canvas');
     const canvasCtx = canvasElement.getContext('2d');
+    const statusMsg = document.getElementById('statusMsg');
+    const startOverlay = document.getElementById('startOverlay');
+
     let webs = [];
     let comicMode = false;
     let venomMode = false;
+    let handsModel = null;
+    let cameraRunning = false;
 
     function playThwipSound() {
       try {
@@ -156,7 +192,7 @@
     function onResults(results) {
       canvasCtx.save();
       canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
-      
+
       canvasCtx.translate(canvasElement.width, 0);
       canvasCtx.scale(-1, 1);
       canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
@@ -176,12 +212,7 @@
           if (isSpiderSign(landmarks)) {
             const x = landmarks[9].x * canvasElement.width;
             const y = landmarks[9].y * canvasElement.height;
-            
-            if (webs.length === 0 || Math.hypot(x - webs[webs.length-1].x, y - webs[webs.length-1].y) > 80) {
-              webs.push({ x, y, isVenom: venomMode });
-              playThwipSound();
-              if (webs.length > 6) webs.shift();
-            }
+            addWeb(x, y);
           }
         }
       }
@@ -209,34 +240,60 @@
       canvasCtx.restore();
     }
 
-    const baseCDN = 'https://jsdelivr.net' + '@mediapipe/hands@0.4.1646424915/';
-    const hands = new Hands({
-      locateFile: (file) => baseCDN + file
-    });
-    hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.7 });
-    hands.onResults(onResults);
+    function addWeb(x, y) {
+      if (webs.length === 0 || Math.hypot(x - webs[webs.length-1].x, y - webs[webs.length-1].y) > 70) {
+        webs.push({ x, y, isVenom: venomMode });
+        playThwipSound();
+        if (webs.length > 6) webs.shift();
+      }
+    }
 
-    const camera = new Camera(videoElement, {
-      onFrame: async () => { await hands.send({image: videoElement}); },
-      width: 640, height: 480
+    canvasElement.addEventListener('click', (e) => {
+      const rect = canvasElement.getBoundingClientRect();
+      const x = canvasElement.width - ((e.clientX - rect.left) / rect.width) * canvasElement.width;
+      const y = ((e.clientY - rect.top) / rect.height) * canvasElement.height;
+      addWeb(x, y);
     });
-    camera.start();
+
+    async function initCamera() {
+      statusMsg.innerText = 'جاري تشغيل الكاميرا وتحميل الذكاء الاصطناعي...';
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 640, height: 480, facingMode: 'user' },
+          audio: false
+        });
+        videoElement.srcObject = stream;
+        await videoElement.play();
+
+        const baseCDN = 'https://jsdelivr.net' + '@mediapipe/hands@0.4.1646424915/';
+        handsModel = new Hands({ locateFile: (file) => baseCDN + file });
+        handsModel.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.7 });
+        handsModel.onResults(onResults);
+
+        startOverlay.style.display = 'none';
+        cameraRunning = true;
+        processVideo();
+      } catch (err) {
+        statusMsg.innerText = '⚠️ تعذر فتح الكاميرا: ' + err.message + ' (تأكد من السماح للكاميرا من شريط العنوان)';
+      }
+    }
+
+    async function processVideo() {
+      if (!cameraRunning) return;
+      if (videoElement.readyState >= 2) {
+        await handsModel.send({ image: videoElement });
+      }
+      requestAnimationFrame(processVideo);
+    }
 
     function toggleVenom() {
       venomMode = !venomMode;
-      const btn = document.getElementById('venomBtn');
-      const area = document.getElementById('captureArea');
-      btn.classList.toggle('active-venom', venomMode);
-      area.classList.toggle('venom-border', venomMode);
+      document.getElementById('venomBtn').classList.toggle('active-venom', venomMode);
+      document.getElementById('captureArea').classList.toggle('venom-border', venomMode);
     }
 
-    function toggleComicFrame() {
-      comicMode = !comicMode;
-    }
-
-    function clearWebs() {
-      webs = [];
-    }
+    function toggleComicFrame() { comicMode = !comicMode; }
+    function clearWebs() { webs = []; }
 
     function saveSnap() {
       const link = document.createElement('a');
