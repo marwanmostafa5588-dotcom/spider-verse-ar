@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SPIDER-VERSE AR // MIDAS | MARWAN</title>
-  <!-- الروابط الصحيحة والكاملة لمكتبات تتبع اليد والكاميرا -->
   <script src="https://jsdelivr.net" crossorigin="anonymous"></script>
   <script src="https://jsdelivr.net" crossorigin="anonymous"></script>
   <style>
@@ -78,6 +77,7 @@
       margin-top: 10px;
       font-size: 0.85rem;
       color: #aaa;
+      text-align: center;
     }
   </style>
 </head>
@@ -106,7 +106,6 @@
     let comicMode = false;
     let venomMode = false;
 
-    // توليد صوت إطلاق الشبكة (Thwip) برمجياً بدون ملفات خارجية
     function playThwipSound() {
       try {
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -124,7 +123,6 @@
       } catch (e) {}
     }
 
-    // رسم شبكة سبايدرمان أو خيوط فينوم
     function drawWeb(ctx, x, y, isVenom) {
       ctx.save();
       ctx.strokeStyle = isVenom ? 'rgba(15, 15, 20, 0.95)' : 'rgba(255, 255, 255, 0.92)';
@@ -132,7 +130,6 @@
       ctx.shadowColor = isVenom ? '#9d00ff' : '#00f0ff';
       ctx.shadowBlur = isVenom ? 15 : 10;
 
-      // خطوط شعاعية
       for (let i = 0; i < 8; i++) {
         const angle = (i * Math.PI) / 4;
         ctx.beginPath();
@@ -140,7 +137,6 @@
         ctx.lineTo(x + Math.cos(angle) * 130, y + Math.sin(angle) * 130);
         ctx.stroke();
       }
-      // دوائر متحدة المركز
       for (let r = 20; r <= 105; r += 25) {
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -149,7 +145,6 @@
       ctx.restore();
     }
 
-    // اكتشاف حركة يد سبايدرمان
     function isSpiderSign(landmarks) {
       const indexUp = landmarks[8].y < landmarks[6].y;
       const middleDown = landmarks[12].y > landmarks[10].y;
@@ -162,18 +157,15 @@
       canvasCtx.save();
       canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
       
-      // عكس الصورة لتبدو كالمرآة
       canvasCtx.translate(canvasElement.width, 0);
       canvasCtx.scale(-1, 1);
       canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
 
-      // فلتر وضع فينوم
       if (venomMode) {
         canvasCtx.fillStyle = 'rgba(20, 0, 35, 0.35)';
         canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
       }
 
-      // فلتر ألوان الكوميكس
       if (comicMode) {
         canvasCtx.fillStyle = 'rgba(230, 36, 41, 0.15)';
         canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
@@ -194,11 +186,9 @@
         }
       }
 
-      // رسم كل الشباك المحفوظة
       webs.forEach(w => drawWeb(canvasCtx, w.x, w.y, w.isVenom));
       canvasCtx.restore();
 
-      // رسم شارة الكوميكس والتوقيع على الـ Canvas مباشرة لتظهر عند الحفظ
       if (comicMode) {
         canvasCtx.save();
         canvasCtx.fillStyle = '#ffde00';
@@ -212,7 +202,6 @@
         canvasCtx.restore();
       }
 
-      // توقيع المطور في الأسفل
       canvasCtx.save();
       canvasCtx.fillStyle = 'rgba(255, 255, 255, 0.7)';
       canvasCtx.font = 'bold 12px monospace';
@@ -220,9 +209,9 @@
       canvasCtx.restore();
     }
 
-    // المسار الصحيح لملفات الذكاء الاصطناعي
+    const baseCDN = 'https://jsdelivr.net' + '@mediapipe/hands@0.4.1646424915/';
     const hands = new Hands({
-      locateFile: (file) => `https://jsdelivr.net{file}`
+      locateFile: (file) => baseCDN + file
     });
     hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.7 });
     hands.onResults(onResults);
@@ -245,7 +234,9 @@
       comicMode = !comicMode;
     }
 
-    function clearWebs() { webs = []; }
+    function clearWebs() {
+      webs = [];
+    }
 
     function saveSnap() {
       const link = document.createElement('a');
