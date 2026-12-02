@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SPIDER-VERSE AR // MIDAS | MARWAN</title>
+  <!-- الروابط الصحيحة والكاملة لمكتبات تتبع اليد والكاميرا -->
+  <script src="https://jsdelivr.net" crossorigin="anonymous"></script>
+  <script src="https://jsdelivr.net" crossorigin="anonymous"></script>
+  <style>
+    body {
+      margin: 0;
+      background: radial-gradient(circle at center, #1a1a2e 0%, #0b0c10 100%);
+      color: #fff;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    .header-title {
+      font-weight: 900;
+      letter-spacing: 2px;
+      margin-bottom: 10px;
+      text-shadow: 2px 2px 0px #e62429, -2px -2px 0px #00f0ff;
+      font-size: 1.2rem;
+    }
+    .canvas-container {
+      position: relative;
+      width: 92vw;
+      max-width: 640px;
+      aspect-ratio: 4/3;
+      border: 4px solid #e62429;
+      box-shadow: 0 0 25px rgba(230, 36, 41, 0.7), -6px -6px 0px #00f0ff;
+      border-radius: 12px;
+      overflow: hidden;
+      transition: 0.3s;
+    }
+    .canvas-container.venom-border {
+      border-color: #9d00ff;
+      box-shadow: 0 0 30px rgba(157, 0, 255, 0.9), -6px -6px 0px #ffffff;
+    }
+    video { display: none; }
+    canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .controls {
+      margin-top: 15px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+      padding: 0 10px;
+    }
+    button {
+      background: #e62429;
+      color: white;
+      border: 2px solid #fff;
+      padding: 10px 16px;
+      font-weight: bold;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: 0.2s;
+      box-shadow: 3px 3px 0px #00f0ff;
+      font-size: 0.95rem;
+    }
+    button:hover { transform: scale(1.05); }
+    button.active-venom {
+      background: #111;
+      border-color: #9d00ff;
+      box-shadow: 3px 3px 0px #9d00ff;
+    }
+    .hint {
+      margin-top: 10px;
+      font-size: 0.85rem;
+      color: #aaa;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header-title">SPIDER-VERSE AR // MIDAS | MARWAN</div>
+
+  <div class="canvas-container" id="captureArea">
+    <video id="input_video"></video>
+    <canvas id="output_canvas" width="640" height="480"></canvas>
+  </div>
+
+  <div class="controls">
+    <button onclick="toggleVenom()" id="venomBtn">🖤 وضع فينوم</button>
+    <button onclick="toggleComicFrame()">🎨 إطار كوميكس</button>
+    <button onclick="clearWebs()">🧹 مسح الشباك</button>
+    <button onclick="saveSnap()">📸 حفظ اللقطة</button>
+  </div>
+  <div class="hint">ارفع إصبعي السبابة والخنصر أمام الكاميرا (حركة سبايدرمان 🤟) لإطلاق الشباك!</div>
+
+  <script>
+    const videoElement = document.getElementById('input_video');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    let webs = [];
+    let comicMode = false;
+    let venomMode = false;
+
+    // توليد صوت إطلاق الشبكة (Thwip) برمجياً بدون ملفات خارجية
+    function playThwipSound() {
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = venomMode ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(venomMode ? 180 : 600, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(venomMode ? 40 : 120, audioCtx.currentTime + 0.15);
+        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.15);
+      } catch (e) {}
+    }
+
+    // رسم شبكة سبايدرمان أو خيوط فينوم
+    function drawWeb(ctx, x, y, isVenom) {
+      ctx.save();
+      ctx.strokeStyle = isVenom ? 'rgba(15, 15, 20, 0.95)' : 'rgba(255, 255, 255, 0.92)';
+      ctx.lineWidth = isVenom ? 4 : 2;
+      ctx.shadowColor = isVenom ? '#9d00ff' : '#00f0ff';
+      ctx.shadowBlur = isVenom ? 15 : 10;
+
+      // خطوط شعاعية
+      for (let i = 0; i < 8; i++) {
+        const angle = (i * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.cos(angle) * 130, y + Math.sin(angle) * 130);
+        ctx.stroke();
+      }
+      // دوائر متحدة المركز
+      for (let r = 20; r <= 105; r += 25) {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // اكتشاف حركة يد سبايدرمان
+    function isSpiderSign(landmarks) {
+      const indexUp = landmarks[8].y < landmarks[6].y;
+      const middleDown = landmarks[12].y > landmarks[10].y;
+      const ringDown = landmarks[16].y > landmarks[14].y;
+      const pinkyUp = landmarks[20].y < landmarks[18].y;
+      return indexUp && middleDown && ringDown && pinkyUp;
+    }
+
+    function onResults(results) {
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+      
+      // عكس الصورة لتبدو كالمرآة
+      canvasCtx.translate(canvasElement.width, 0);
+      canvasCtx.scale(-1, 1);
+      canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+      // فلتر وضع فينوم
+      if (venomMode) {
+        canvasCtx.fillStyle = 'rgba(20, 0, 35, 0.35)';
+        canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+      }
+
+      // فلتر ألوان الكوميكس
+      if (comicMode) {
+        canvasCtx.fillStyle = 'rgba(230, 36, 41, 0.15)';
+        canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+      }
+
+      if (results.multiHandLandmarks) {
+        for (const landmarks of results.multiHandLandmarks) {
+          if (isSpiderSign(landmarks)) {
+            const x = landmarks[9].x * canvasElement.width;
+            const y = landmarks[9].y * canvasElement.height;
+            
+            if (webs.length === 0 || Math.hypot(x - webs[webs.length-1].x, y - webs[webs.length-1].y) > 80) {
+              webs.push({ x, y, isVenom: venomMode });
+              playThwipSound();
+              if (webs.length > 6) webs.shift();
+            }
+          }
+        }
+      }
+
+      // رسم كل الشباك المحفوظة
+      webs.forEach(w => drawWeb(canvasCtx, w.x, w.y, w.isVenom));
+      canvasCtx.restore();
+
+      // رسم شارة الكوميكس والتوقيع على الـ Canvas مباشرة لتظهر عند الحفظ
+      if (comicMode) {
+        canvasCtx.save();
+        canvasCtx.fillStyle = '#ffde00';
+        canvasCtx.fillRect(15, 15, 230, 32);
+        canvasCtx.strokeStyle = '#000';
+        canvasCtx.lineWidth = 3;
+        canvasCtx.strokeRect(15, 15, 230, 32);
+        canvasCtx.fillStyle = '#000';
+        canvasCtx.font = 'bold 14px sans-serif';
+        canvasCtx.fillText('MARVEL COMICS // EARTH-616', 25, 36);
+        canvasCtx.restore();
+      }
+
+      // توقيع المطور في الأسفل
+      canvasCtx.save();
+      canvasCtx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+      canvasCtx.font = 'bold 12px monospace';
+      canvasCtx.fillText('DEV // MIDAS | MARWAN', 15, canvasElement.height - 15);
+      canvasCtx.restore();
+    }
+
+    // المسار الصحيح لملفات الذكاء الاصطناعي
+    const hands = new Hands({
+      locateFile: (file) => `https://jsdelivr.net{file}`
+    });
+    hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.7 });
+    hands.onResults(onResults);
+
+    const camera = new Camera(videoElement, {
+      onFrame: async () => { await hands.send({image: videoElement}); },
+      width: 640, height: 480
+    });
+    camera.start();
+
+    function toggleVenom() {
+      venomMode = !venomMode;
+      const btn = document.getElementById('venomBtn');
+      const area = document.getElementById('captureArea');
+      btn.classList.toggle('active-venom', venomMode);
+      area.classList.toggle('venom-border', venomMode);
+    }
+
+    function toggleComicFrame() {
+      comicMode = !comicMode;
+    }
+
+    function clearWebs() { webs = []; }
+
+    function saveSnap() {
+      const link = document.createElement('a');
+      link.download = venomMode ? 'venom-midas.png' : 'spider-verse-midas.png';
+      link.href = canvasElement.toDataURL('image/png');
+      link.click();
+    }
+  </script>
+</body>
+</html>
